@@ -781,7 +781,7 @@
       }
       showDeleteMessage("Komentar berhasil dihapus.", true);
     } catch (error) {
-      showDeleteMessage("Komentar gagal dihapus: " + getErrorMessage(error));
+      showDeleteMessage("Komentar gagal dihapus: " + await getFunctionErrorMessage(error));
     }
   }
 
@@ -1102,6 +1102,18 @@
     if (/email not confirmed/i.test(message)) return "Email belum dikonfirmasi. Konfirmasi email akun di Supabase atau atur konfigurasi konfirmasi email.";
     if (/failed to fetch|networkerror|fetch failed/i.test(message)) return "Tidak dapat menghubungi Supabase. Periksa koneksi internet, URL project, dan pengaturan jaringan.";
     return message;
+  }
+
+  async function getFunctionErrorMessage(error) {
+    const context = error?.context;
+    if (context && typeof context.clone === "function") {
+      try {
+        const body = await context.clone().json();
+        if (body?.error) return String(body.error);
+        if (body?.message) return String(body.message);
+      } catch (_) {}
+    }
+    return getErrorMessage(error);
   }
 
   async function withTimeout(promise, ms, label) {
