@@ -123,10 +123,24 @@
       (!query || [a.title, a.category, a.creator, a.description, a.tags].join(" ").toLowerCase().includes(query))
     );
     if (feedMode === "explore") {
-      result.sort((a,b) => {
-        const score = item => Number(artworkLikeCounts.get(String(item.id)) || 0) * 3 + Number(artworkCommentCounts.get(String(item.id)) || 0) * 2 + Number(item.view_count || 0) * 0.1;
-        return score(b) - score(a) || new Date(b.created_at || 0) - new Date(a.created_at || 0);
-      });
+      const now = Date.now();
+      const score = item => {
+        const likes = Math.max(0, Number(artworkLikeCounts.get(String(item.id)) || 0));
+        const comments = Math.max(0, Number(artworkCommentCounts.get(String(item.id)) || 0));
+        const views = Math.max(0, Number(item.view_count || 0));
+        const createdAt = new Date(item.created_at || 0).getTime();
+        const ageDays = Number.isFinite(createdAt) && createdAt > 0
+          ? Math.max(0, (now - createdAt) / 86400000)
+          : 365;
+        // Keep proven engagement relevant while giving recent work a modest discovery boost.
+        const freshnessBoost = 1 + 0.5 * Math.exp(-ageDays / 14);
+        return (likes * 3 + comments * 2 + views * 0.1) * freshnessBoost;
+      };
+      result.sort((a,b) =>
+        score(b) - score(a) ||
+        new Date(b.created_at || 0) - new Date(a.created_at || 0) ||
+        String(b.id).localeCompare(String(a.id), "id")
+      );
     } else if (sort === "title") result.sort((a,b) => (a.title || "").localeCompare(b.title || "", "id"));
     else if (sort === "oldest") result.sort((a,b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
     else if (sort === "popular") result.sort((a,b) => Number(b.view_count || 0) - Number(a.view_count || 0) || new Date(b.created_at || 0) - new Date(a.created_at || 0));
