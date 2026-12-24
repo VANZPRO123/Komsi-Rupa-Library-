@@ -1389,7 +1389,7 @@
     if (window.supabase && typeof window.supabase.createClient === "function") {
       try {
         supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-          auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+          auth: { persistSession: !EMBED_MODE, autoRefreshToken: !EMBED_MODE, detectSessionInUrl: !EMBED_MODE }
         });
       } catch (error) {
         console.error("Inisialisasi Supabase gagal:", error);
@@ -1411,6 +1411,13 @@
         el.setAttribute("aria-pressed", String(active));
       });
       render();
+      if (EMBED_MODE) {
+        const destination = new URL(window.location.href);
+        destination.searchParams.delete("embed");
+        if (activeCategory === "Semua karya") destination.searchParams.delete("kategori");
+        else destination.searchParams.set("kategori", activeCategory);
+        window.open(destination.toString(), "_blank", "noopener,noreferrer");
+      }
     });
     $("#artGrid")?.addEventListener("click", event => {
       const profileButton = event.target.closest("[data-member-profile]");
@@ -1618,6 +1625,17 @@
           showMemberSession(data.session.user).catch(error => console.warn("Profil anggota gagal dimuat:", error));
         }
       }).catch(error => console.warn("Pemeriksaan sesi gagal:", error));
+    }
+
+    const initialParams = new URLSearchParams(window.location.search);
+    const sharedCategory = initialParams.get("kategori");
+    if (sharedCategory) {
+      activeCategory = sharedCategory;
+      document.querySelectorAll("#categories [data-category]").forEach(button => {
+        const active = button.dataset.category === sharedCategory;
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-pressed", String(active));
+      });
     }
 
     loadArtworks().then(() => {
