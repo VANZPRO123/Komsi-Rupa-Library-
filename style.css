@@ -1333,3 +1333,86 @@ button, input, select, textarea { min-width:0; }
 @media (prefers-reduced-motion:reduce) {
   .public-profile-work { transition:none; }
 }
+
+
+/* EMBED HOME — iframe-friendly public view adapted from KOMSI TARI LIBRARY. */
+html.embed-mode,
+html.embed-mode body {
+  width: 100%;
+  min-width: 0;
+  overflow-x: hidden;
+}
+html.embed-mode body { margin: 0; }
+html.embed-mode .site-header,
+html.embed-mode .site-footer { display: none !important; }
+html.embed-mode main { width: 100%; overflow: hidden; }
+html.embed-mode .hero,
+html.embed-mode .collection {
+  width: 100%;
+  max-width: var(--page-width);
+  margin-left: auto;
+  margin-right: auto;
+}
+html.embed-mode .hero {
+  padding-top: clamp(42px, 7vw, 92px);
+}
+html.embed-mode .collection {
+  padding-left: clamp(18px, 4vw, 58px);
+  padding-right: clamp(18px, 4vw, 58px);
+  padding-top: clamp(30px, 5vw, 64px);
+}
+html.embed-mode .hero-title,
+html.embed-mode .hero-description,
+html.embed-mode .hero-index { overflow-wrap: anywhere; }
+html.embed-mode .hero-line { white-space: normal; }
+html.embed-mode .embed-open-site {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin: 0 0 0 10px;
+  padding: 15px 18px;
+  border: 1px solid #dfe1d8;
+  border-radius: 999px;
+  color: var(--ink);
+  background: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  transition: background .2s ease, border-color .2s ease;
+}
+html.embed-mode .embed-open-site:hover {
+  background: var(--soft);
+  border-color: #bfc1b6;
+}
+html.embed-mode .notice { display: none !important; }
+html.embed-mode dialog:not(.detail-dialog) { display: none !important; }
+html.embed-mode .art-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+html.embed-mode .art-card { min-width: 0; }
+html.embed-mode .art-card img,
+html.embed-mode .art-card video { max-width: 100%; }
+html.embed-mode button,
+html.embed-mode a,
+html.embed-mode input,
+html.embed-mode select { touch-action: manipulation; }
+html.embed-mode :focus-visible {
+  outline: 2px solid #9bbd42;
+  outline-offset: 3px;
+}
+@media (max-width: 900px) {
+  html.embed-mode .art-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+@media (max-width: 600px) {
+  html.embed-mode .hero { padding: 48px 18px 0; }
+  html.embed-mode .hero-title { font-size: clamp(2.3rem, 10vw, 3.7rem); }
+  html.embed-mode .hero-line { white-space: normal; }
+  html.embed-mode .hero-description { max-width: 100%; }
+  html.embed-mode .hero-footer { margin-top: 48px; }
+  html.embed-mode .collection { padding-left: 16px; padding-right: 16px; }
+  html.embed-mode .art-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 12px; }
+  html.embed-mode .embed-open-site { margin: 12px 0 0; }
+}
+@media (max-width: 380px) {
+  html.embed-mode .art-grid { grid-template-columns: 1fr !important; }
+}
