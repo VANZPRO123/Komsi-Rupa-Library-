@@ -1159,13 +1159,29 @@
       <textarea id="editArtDescription" name="description" rows="3" maxlength="3000">${escapeHtml(artwork.description || "")}</textarea>
       <label for="editArtFile">Ganti file karya (opsional, maksimal 50 MB)</label>
       <input id="editArtFile" name="file" type="file" accept="image/*,video/*">
-      <label for="editArtPreview">Ganti gambar pratinjau (opsional)</label>
-      <input id="editArtPreview" name="preview" type="file" accept="image/*">
+      <label for="editArtPreview" id="editArtPreviewLabel" hidden>Thumbnail video (opsional)</label>
+      <input id="editArtPreview" name="preview" type="file" accept="image/*" hidden>
       <p class="form-message" id="editArtworkMessage" role="status"></p>
       <button type="submit" class="primary-button">Simpan perubahan</button>
       <button type="button" class="text-button" id="cancelArtworkEdit">Batal</button>`;
     $("#detailContent").appendChild(form);
     $("#cancelArtworkEdit").addEventListener("click", () => form.remove());
+    const editFileInput = $("#editArtFile");
+    const editPreviewInput = $("#editArtPreview");
+    const editPreviewLabel = $("#editArtPreviewLabel");
+    if (isVideo(artwork)) {
+      if (editPreviewInput) editPreviewInput.hidden = false;
+      if (editPreviewLabel) editPreviewLabel.hidden = false;
+    }
+    editFileInput?.addEventListener("change", () => {
+      const selected = editFileInput.files?.[0];
+      const selectedIsVideo = Boolean(selected?.type.startsWith("video/"));
+      if (editPreviewInput) {
+        editPreviewInput.hidden = !selectedIsVideo;
+        if (!selectedIsVideo) editPreviewInput.value = "";
+      }
+      if (editPreviewLabel) editPreviewLabel.hidden = !selectedIsVideo;
+    });
     form.addEventListener("submit", saveArtworkEdits);
     form.dataset.artworkId = String(id);
     form.scrollIntoView({behavior:"smooth", block:"nearest"});
@@ -1183,7 +1199,8 @@
       return;
     }
     const file = $("#editArtFile").files[0];
-    const previewFile = $("#editArtPreview").files[0];
+    // Gambar karya sekaligus menjadi pratinjau; thumbnail terpisah hanya untuk video.
+    const previewFile = file?.type.startsWith("image/") ? null : $("#editArtPreview").files[0];
     if (file && file.size > MAX_FILE_SIZE) { message.textContent = "Ukuran file melebihi 50 MB."; return; }
     if (previewFile && previewFile.size > MAX_FILE_SIZE) { message.textContent = "Ukuran gambar pratinjau melebihi 50 MB."; return; }
 
