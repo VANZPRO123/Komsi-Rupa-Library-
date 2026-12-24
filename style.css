@@ -1416,3 +1416,17 @@ html.embed-mode :focus-visible {
 @media (max-width: 380px) {
   html.embed-mode .art-grid { grid-template-columns: 1fr !important; }
 }
+
+
+/* Pastikan seluruh elemen header benar-benar tidak dirender pada mode embed. */
+html.embed-mode body > header,
+html.embed-mode header,
+html.embed-mode .site-header {
+  display: none !important;
+  visibility: hidden !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+}
