@@ -255,18 +255,28 @@
   }
 
 
+  let rupaStorageConfigPromise = null;
+  async function ensureRupaStorageConfigured() {
+    if (rupaStorageConfigured) return;
+    if (!rupaStorageConfigPromise) {
+      rupaStorageConfigPromise = (async () => {
+        const { data, error } = await supabase.functions.invoke("manage-rupa-members", { body: { action: "configure_storage" } });
+        if (error) throw error;
+        if (!data?.success) throw new Error(data?.error || "Konfigurasi Storage belum dikonfirmasi.");
+        rupaStorageConfigured = true;
+      })();
+    }
+    try { await rupaStorageConfigPromise; }
+    finally { rupaStorageConfigPromise = null; }
+  }
+
   async function loadRupaMembers(panel, page = rupaMembersPage) {
     const target = panel?.querySelector("#rupaMemberManagement");
     if (!target || !supabase || !currentUser) return;
     rupaMembersPage = Math.max(1, Number(page) || 1);
     target.innerHTML = '<p class="dashboard-empty">Memuat daftar anggota…</p>';
     try {
-      if (!rupaStorageConfigured) {
-        const { data: storageData, error: storageError } = await supabase.functions.invoke("manage-rupa-members", { body: { action: "configure_storage" } });
-        if (storageError) throw storageError;
-        if (!storageData?.success) throw new Error(storageData?.error || "Konfigurasi Storage belum dikonfirmasi.");
-        rupaStorageConfigured = true;
-      }
+      await ensureRupaStorageConfigured();
       const { data, error } = await supabase.functions.invoke("manage-rupa-members", {
         body: { action: "list", page: rupaMembersPage, page_size: RUPA_MEMBERS_PAGE_SIZE }
       });
@@ -383,6 +393,7 @@
           const pageButton = event.target.closest("[data-member-page]");
           if (pageButton && !pageButton.disabled) loadRupaMembers(panel, Number(pageButton.dataset.memberPage));
         });
+        ensureRupaStorageConfigured().catch(error => console.warn("Konfigurasi batas Storage belum berhasil:", getErrorMessage(error)));
       }
       $("#refreshDashboardStats")?.addEventListener("click", refreshAdminStats);
     } catch (error) {
