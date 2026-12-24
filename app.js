@@ -9,7 +9,7 @@
 
   // Navigasi khusus embed: arahkan kontrol utama ke URL resmi beranda.
   if (EMBED_MODE) {
-    const MAIN_SITE_URL = "https://vanzpro123.github.io/Komsi-Rupa-Library/";
+    const MAIN_SITE_URL = "https://vanzpro123.github.io/Komsi-Rupa-Library-/";
     document.addEventListener("click", event => {
       const path = typeof event.composedPath === "function" ? event.composedPath() : [];
       const target = event.target instanceof Element ? event.target : event.target?.parentElement;
