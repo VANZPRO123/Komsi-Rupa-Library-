@@ -680,6 +680,13 @@
         .eq("artwork_id", Number(id)).order("created_at", { ascending: ($("#commentSort")?.value || "newest") === "oldest" }).limit(200);
       if (result.error) throw result.error;
       const rows = result.data || [];
+      // Periksa hak admin melalui fungsi otorisasi database agar tombol moderasi
+      // tidak bergantung pada status UI yang mungkin belum tersinkron.
+      let canModerateAllComments = currentUser?.id === ADMIN_USER_ID;
+      if (currentUser) {
+        const access = await supabase.rpc("get_rupa_dashboard_stats");
+        if (!access.error) canModerateAllComments = Boolean(access.data?.is_admin);
+      }
       const userIds = [...new Set(rows.map(row => row.user_id).filter(Boolean))];
       let names = new Map();
       if (userIds.length) {
@@ -697,7 +704,7 @@
         const own = currentUser?.id === row.user_id;
         return '<article class="art-comment ' + (isReply ? 'art-comment-reply' : '') + '" id="art-comment-' + Number(row.id) + '" data-comment-id="' + Number(row.id) + '"><div class="art-comment-content"><strong>' + escapeHtml(name) + '</strong><p>' + escapeHtml(row.body) + '</p><div class="art-comment-footer"><time>' + escapeHtml(prettyDate(row.created_at)) + '</time>' +
           (!isReply && currentUser ? '<button type="button" class="text-button" data-reply-toggle="' + row.id + '">Balas</button>' : '') +
-          (own ? '<button type="button" class="text-button" data-comment-edit-toggle="' + row.id + '">Edit</button>' : '') + ((own || currentUser?.id === ADMIN_USER_ID) ? '<button type="button" class="text-button" data-delete-comment="' + row.id + '">' + (own ? 'Hapus' : 'Hapus komentar') + '</button>' : '') + '</div>' +
+          (own ? '<button type="button" class="text-button" data-comment-edit-toggle="' + row.id + '">Edit</button>' : '') + ((own || canModerateAllComments) ? '<button type="button" class="text-button" data-delete-comment="' + row.id + '">' + (own ? 'Hapus' : 'Hapus komentar') + '</button>' : '') + '</div>' +
           (own ? '<form class="art-comment-edit-form" data-comment-edit-form="' + row.id + '" data-comment-artwork-id="' + Number(id) + '" hidden><textarea rows="2" maxlength="1000" required>' + escapeHtml(row.body) + '</textarea><div><button type="submit">Simpan perubahan</button><button type="button" class="text-button" data-comment-edit-cancel="' + row.id + '">Batal</button></div></form>' : '') +
           (!isReply && currentUser ? '<form class="art-reply-form" data-reply-form="' + row.id + '" data-reply-artwork="' + Number(id) + '" hidden><textarea rows="2" maxlength="1000" placeholder="Tulis balasan..."></textarea><button type="submit">Kirim balasan</button></form>' : '') +
           '</div></article>';
