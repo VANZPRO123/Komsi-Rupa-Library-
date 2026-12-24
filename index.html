@@ -14,7 +14,8 @@
       document.write('<script src="https://unpkg.com/@supabase/supabase-js@2"><\/script>');
     }
   </script>
-  <script defer src="app.js?v=20261224-pages-url-fix06"></script>
+  <script defer src="admin-members.js?v=20261224-members01"></script>
+  <script defer src="app.js?v=20261224-security-pagination01"></script>
 </head>
 <body>
   <header class="site-header">
@@ -180,9 +181,9 @@
         <label for="artDescription">Deskripsi</label>
         <textarea id="artDescription" name="description" rows="3" placeholder="Ceritakan sedikit tentang karya ini"></textarea>
         <label for="artFile">Pilih berkas</label>
-        <input id="artFile" name="file" type="file" accept="image/*,video/*" required>
+        <input id="artFile" name="file" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm,video/quicktime" required>
         <label for="artPreviewFile" id="artPreviewFileLabel" hidden>Thumbnail video (opsional)</label>
-        <input id="artPreviewFile" name="preview" type="file" accept="image/*" hidden>
+        <input id="artPreviewFile" name="preview" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" hidden>
         <div id="artPreview" class="art-preview"></div>
         <button class="primary-cta dialog-submit" type="submit">Unggah karya <span aria-hidden="true">↗</span></button>
       </form>
