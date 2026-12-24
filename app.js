@@ -575,6 +575,7 @@
 
   async function loadSocialData() {
     if (!supabase) return;
+    const sessionUserId = String(currentUser?.id || "");
     try {
       const [likes, comments] = await Promise.all([
         supabase.from("artwork_likes").select("artwork_id,user_id"),
@@ -582,20 +583,30 @@
       ]);
       if (likes.error) throw likes.error;
       if (comments.error) throw comments.error;
-      artworkLikeCounts = new Map(); likedArtworks = new Set(); artworkCommentCounts = new Map();
+      // Jangan menerapkan hasil query milik sesi lama ke akun yang baru masuk.
+      if (String(currentUser?.id || "") !== sessionUserId) return;
+      const nextLikeCounts = new Map();
+      const nextLikedArtworks = new Set();
+      const nextCommentCounts = new Map();
       (likes.data || []).forEach(row => {
         const id = String(row.artwork_id);
-        artworkLikeCounts.set(id, (artworkLikeCounts.get(id) || 0) + 1);
-        if (currentUser && row.user_id === currentUser.id) likedArtworks.add(id);
+        nextLikeCounts.set(id, (nextLikeCounts.get(id) || 0) + 1);
+        if (sessionUserId && row.user_id === sessionUserId) nextLikedArtworks.add(id);
       });
       (comments.data || []).forEach(row => {
         const id = String(row.artwork_id);
-        artworkCommentCounts.set(id, (artworkCommentCounts.get(id) || 0) + 1);
+        nextCommentCounts.set(id, (nextCommentCounts.get(id) || 0) + 1);
       });
-      if (currentUser) {
-        const follows = await supabase.from("member_follows").select("following_id").eq("follower_id", currentUser.id);
-        if (!follows.error) followingMembers = new Set((follows.data || []).map(row => String(row.following_id)));
+      let nextFollowingMembers = new Set();
+      if (sessionUserId) {
+        const follows = await supabase.from("member_follows").select("following_id").eq("follower_id", sessionUserId);
+        if (String(currentUser?.id || "") !== sessionUserId) return;
+        if (!follows.error) nextFollowingMembers = new Set((follows.data || []).map(row => String(row.following_id)));
       }
+      artworkLikeCounts = nextLikeCounts;
+      likedArtworks = nextLikedArtworks;
+      artworkCommentCounts = nextCommentCounts;
+      followingMembers = nextFollowingMembers;
       render();
     } catch (error) { console.warn("Data sosial belum termuat:", error.message); }
   }
@@ -723,6 +734,8 @@
       // Never apply a completed follow request to a different signed-in account.
       if (String(currentUser?.id || "") !== sessionUserId) return;
       wasFollowing ? followingMembers.delete(targetProfileId) : followingMembers.add(targetProfileId);
+      // Perbarui feed Mengikuti langsung setelah aksi follow/unfollow berhasil.
+      render();
       // Refresh only if this profile is still the one currently displayed.
       if (activePublicProfileId === targetProfileId) {
         await openMemberProfile(targetProfileId, { countVisit: false, updateUrl: false });
@@ -1408,6 +1421,8 @@
     currentUser = null;
     currentProfile = null;
     notificationItems = [];
+    followingMembers = new Set();
+    likedArtworks = new Set();
     loadNotifications();
     if ($("#uploadPanel")) $("#uploadPanel").hidden = true;
     if ($("#loginForm")) $("#loginForm").hidden = false;
