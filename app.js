@@ -838,6 +838,8 @@
       if (results[0].error) throw results[0].error;
       if (results[1].error) throw results[1].error;
       const profile = results[0].data, works = results[1].data || [];
+      // Ignore a slower response if the visitor has already opened another member profile.
+      if (activePublicProfileId !== String(profileId)) return;
       if (!profile) { content.innerHTML = '<p class="dashboard-empty">Profil anggota tidak ditemukan.</p>'; return; }
       if (countVisit && currentUser?.id !== profileId) {
         const visit = await supabase.functions.invoke("record-member-profile-visit", {
@@ -849,6 +851,8 @@
       if (count.error) console.warn("Jumlah kunjungan profil tidak tersedia:", count.error.message);
       const followers = await supabase.from("member_follows").select("follower_id", { count: "exact", head: true }).eq("following_id", profileId);
       const followerTotal = Number(followers.count || 0);
+      if (activePublicProfileId !== String(profileId)) return;
+      const totalViews = works.reduce((total, item) => total + Math.max(0, Number(item.view_count || 0)), 0);
       const followButton = currentUser?.id === profileId ? "" : '<button type="button" class="profile-follow-button" data-follow-member="' + escapeHtml(profileId) + '">' + (followingMembers.has(String(profileId)) ? "Mengikuti" : "Ikuti") + '</button>';
       const name = profile.display_name || "Anggota KOMSI";
       const initial = escapeHtml(name.trim().charAt(0).toUpperCase() || "K");
@@ -858,7 +862,7 @@
         return '<button type="button" class="public-profile-work" data-profile-work="' + escapeHtml(item.id) + '"><span class="public-profile-work-image">' + image + '</span><strong>' + escapeHtml(item.title || "Tanpa judul") + '</strong><small>' + escapeHtml(item.category || "Visual") + ' · ' + Number(item.view_count || 0).toLocaleString("id-ID") + ' dilihat</small></button>';
       }).join("") : '<p class="dashboard-empty">Anggota ini belum mengunggah karya.</p>';
       const shareUrl = new URL(window.location.href); shareUrl.searchParams.set("profil", profileId);
-      content.innerHTML = '<section class="public-profile-card"><div class="public-profile-identity">' + (profile.avatar_url ? '<img src="' + escapeHtml(profile.avatar_url) + '" alt="Foto ' + escapeHtml(name) + '">' : '<span>' + initial + '</span>') + '<div><p class="section-kicker">PROFIL ANGGOTA KOMSI</p><h2>' + escapeHtml(name) + '</h2><p>' + escapeHtml(profile.bio || "Belum ada bio.") + '</p></div></div><div class="public-profile-metrics"><div><strong>' + works.length.toLocaleString("id-ID") + '</strong><span>Karya</span></div><div><strong>' + followerTotal.toLocaleString("id-ID") + '</strong><span>Pengikut</span></div><div><strong>' + Number(count.data || 0).toLocaleString("id-ID") + '</strong><span>Kunjungan profil</span></div></div><div class="public-profile-heading"><h3>Portofolio karya</h3>' + followButton + '<button type="button" class="text-button" id="shareMemberProfile">Bagikan profil ↗</button></div>' + (works.length ? '<div class="public-profile-works">' + workCards + '</div>' : workCards) + '</section>';
+      content.innerHTML = '<section class="public-profile-card"><div class="public-profile-identity">' + (profile.avatar_url ? '<img src="' + escapeHtml(profile.avatar_url) + '" alt="Foto ' + escapeHtml(name) + '">' : '<span>' + initial + '</span>') + '<div><p class="section-kicker">PROFIL ANGGOTA KOMSI</p><h2>' + escapeHtml(name) + '</h2><p>' + escapeHtml(profile.bio || "Belum ada bio.") + '</p></div></div><div class="public-profile-metrics"><div><strong>' + works.length.toLocaleString("id-ID") + '</strong><span>Karya</span></div><div><strong>' + followerTotal.toLocaleString("id-ID") + '</strong><span>Pengikut</span></div><div><strong>' + totalViews.toLocaleString("id-ID") + '</strong><span>Total karya dilihat</span></div><div><strong>' + Number(count.data || 0).toLocaleString("id-ID") + '</strong><span>Kunjungan profil</span></div></div><div class="public-profile-heading"><h3>Portofolio karya</h3>' + followButton + '<button type="button" class="text-button" id="shareMemberProfile">Bagikan profil ↗</button></div>' + (works.length ? '<div class="public-profile-works">' + workCards + '</div>' : workCards) + '</section>';
       $("#shareMemberProfile")?.addEventListener("click", async () => {
         try { if (navigator.share) await navigator.share({ title: "Profil " + name + " — KOMSI RUPA LIBRARY", url: shareUrl.toString() }); else { await navigator.clipboard.writeText(shareUrl.toString()); const button = $("#shareMemberProfile"); if (button) button.textContent = "Link tersalin ✓"; } }
         catch (error) { if (error?.name !== "AbortError") console.warn("Link profil tidak dapat dibagikan:", error); }
