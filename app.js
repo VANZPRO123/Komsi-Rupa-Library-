@@ -244,6 +244,49 @@
     }
   }
 
+
+  async function loadRupaMembers(panel) {
+    const target = panel?.querySelector("#rupaMemberManagement");
+    if (!target || !supabase || !currentUser) return;
+    target.innerHTML = '<p class="dashboard-empty">Memuat daftar anggota…</p>';
+    try {
+      const { data, error } = await supabase.functions.invoke("manage-rupa-members", { body: { action: "list" } });
+      if (error) throw error;
+      const users = Array.isArray(data?.users) ? data.users : [];
+      target.innerHTML = users.length ? `
+        <div class="dashboard-member-table">
+          <div class="dashboard-member-row dashboard-member-head"><span>Nama anggota</span><span>Email</span><span>Bergabung</span><span>Aksi</span></div>
+          ${users.map(user => `<div class="dashboard-member-row">
+            <strong>${escapeHtml(user.display_name || "Anggota KOMSI")}</strong>
+            <span>${escapeHtml(user.email || "Email tidak tersedia")}</span>
+            <span>${user.created_at ? new Date(user.created_at).toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric"}) : "—"}</span>
+            <span><button type="button" class="text-button" data-delete-member="${escapeHtml(user.id)}" data-member-email="${escapeHtml(user.email || "")}" style="color:#a04b38">Hapus akun</button></span>
+          </div>`).join("")}
+        </div>` : '<p class="dashboard-empty">Belum ada akun anggota lain.</p>';
+    } catch (error) {
+      target.innerHTML = `<p class="dashboard-error">Daftar anggota belum dapat dimuat: ${escapeHtml(getErrorMessage(error))}. Pastikan Edge Function manage-rupa-members sudah di-deploy.</p><button type="button" class="dashboard-refresh" data-reload-rupa-members> Coba lagi ↻</button>`;
+    }
+  }
+
+  async function deleteRupaMember(userId, email, button) {
+    if (!supabase || !currentUser || currentUser.id !== ADMIN_USER_ID) {
+      alert("Hanya admin utama yang dapat menghapus akun anggota.");
+      return;
+    }
+    if (!window.confirm(`Hapus akun anggota ${email || userId}? Akun tidak dapat login lagi. Tindakan ini tidak dapat dibatalkan.`)) return;
+    if (button) { button.disabled = true; button.textContent = "Menghapus…"; }
+    try {
+      const { data, error } = await supabase.functions.invoke("manage-rupa-members", { body: { action: "delete", user_id: userId } });
+      if (error) throw error;
+      if (!data?.success) throw new Error(data?.error || "Penghapusan tidak dikonfirmasi server.");
+      await loadRupaMembers($("#adminStats"));
+      alert("Akun anggota berhasil dihapus.");
+    } catch (error) {
+      alert("Gagal menghapus akun: " + getErrorMessage(error) + ". Pastikan Edge Function sudah di-deploy.");
+      if (button) { button.disabled = false; button.textContent = "Hapus akun"; }
+    }
+  }
+
   async function refreshAdminStats() {
     const panel = $("#adminStats");
     if (!panel || !supabase || !currentUser) return;
@@ -310,6 +353,18 @@
           <section class="dashboard-stat-section dashboard-stat-wide"><h4>${isAdmin ? "Aktivitas upload terbaru" : "Upload terbaru saya"}</h4>${recentHtml}</section>
           ${memberStatsHtml}
         </div>`;
+      if (isAdmin) {
+        const management = document.createElement("section");
+        management.className = "dashboard-stat-section dashboard-stat-wide";
+        management.innerHTML = '<div class="member-section-heading"><div><p class="section-kicker">ADMINISTRASI</p><h4>Manajemen Anggota</h4><p class="member-form-intro">Kelola akun anggota KOMSI Rupa Library.</p></div><button type="button" class="dashboard-refresh" id="reloadRupaMembers">Muat anggota ↻</button></div><div id="rupaMemberManagement"><p class="dashboard-empty">Tekan Muat anggota untuk melihat akun.</p></div>';
+        panel.querySelector(".dashboard-stat-sections")?.appendChild(management);
+        $("#reloadRupaMembers")?.addEventListener("click", () => loadRupaMembers(panel));
+        management.addEventListener("click", event => {
+          const remove = event.target.closest("[data-delete-member]");
+          if (remove) deleteRupaMember(remove.dataset.deleteMember, remove.dataset.memberEmail, remove);
+          if (event.target.closest("[data-reload-rupa-members]")) loadRupaMembers(panel);
+        });
+      }
       $("#refreshDashboardStats")?.addEventListener("click", refreshAdminStats);
     } catch (error) {
       panel.innerHTML = `<p class="dashboard-error">Statistik belum dapat dimuat: ${escapeHtml(getErrorMessage(error))}</p><button type="button" class="dashboard-refresh" id="refreshDashboardStats">Coba lagi ↻</button>`;
