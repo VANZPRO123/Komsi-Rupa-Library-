@@ -32,6 +32,16 @@
   const STORAGE_BUCKET = "rupa-library";
   const TABLE = "artworks";
   const MAX_FILE_SIZE = 50 * 1024 * 1024;
+  const ALLOWED_ARTWORK_MIME_TYPES = new Set([
+    "image/jpeg", "image/png", "image/webp", "image/gif", "image/avif",
+    "video/mp4", "video/webm", "video/quicktime"
+  ]);
+  const ALLOWED_PREVIEW_MIME_TYPES = new Set([
+    "image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"
+  ]);
+  const RUPA_MEMBERS_PAGE_SIZE = 25;
+  let rupaMembersPage = 1;
+  let rupaStorageConfigured = false;
 
   const demoArtworks = [
     {id:"demo-1",title:"Quiet Forms",category:"Desain",creator:"KOMSI Studio",description:"Eksplorasi bentuk dan ruang dengan pendekatan minimalis.",file_url:"https://images.unsplash.com/photo-1541701494587-cb58502866ab?auto=format&fit=crop&w=1000&q=85",preview_url:"https://images.unsplash.com/photo-1541701494587-cb58502866ab?auto=format&fit=crop&w=1000&q=85",file_name:"quiet-forms.jpg",created_at:"2026-10-08T10:00:00Z",is_demo:true},
@@ -245,24 +255,31 @@
   }
 
 
-  async function loadRupaMembers(panel) {
+  async function loadRupaMembers(panel, page = rupaMembersPage) {
     const target = panel?.querySelector("#rupaMemberManagement");
     if (!target || !supabase || !currentUser) return;
+    rupaMembersPage = Math.max(1, Number(page) || 1);
     target.innerHTML = '<p class="dashboard-empty">Memuat daftar anggota…</p>';
     try {
-      const { data, error } = await supabase.functions.invoke("manage-rupa-members", { body: { action: "list" } });
+      if (!rupaStorageConfigured) {
+        const { data: storageData, error: storageError } = await supabase.functions.invoke("manage-rupa-members", { body: { action: "configure_storage" } });
+        if (storageError) throw storageError;
+        if (!storageData?.success) throw new Error(storageData?.error || "Konfigurasi Storage belum dikonfirmasi.");
+        rupaStorageConfigured = true;
+      }
+      const { data, error } = await supabase.functions.invoke("manage-rupa-members", {
+        body: { action: "list", page: rupaMembersPage, page_size: RUPA_MEMBERS_PAGE_SIZE }
+      });
       if (error) throw error;
       const users = Array.isArray(data?.users) ? data.users : [];
-      target.innerHTML = users.length ? `
-        <div class="dashboard-member-table">
-          <div class="dashboard-member-row dashboard-member-head"><span>Nama anggota</span><span>Email</span><span>Bergabung</span><span>Aksi</span></div>
-          ${users.map(user => `<div class="dashboard-member-row">
-            <strong>${escapeHtml(user.display_name || "Anggota KOMSI")}</strong>
-            <span>${escapeHtml(user.email || "Email tidak tersedia")}</span>
-            <span>${user.created_at ? new Date(user.created_at).toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric"}) : "—"}</span>
-            <span><button type="button" class="text-button" data-delete-member="${escapeHtml(user.id)}" data-member-email="${escapeHtml(user.email || "")}" style="color:#a04b38">Hapus akun</button></span>
-          </div>`).join("")}
-        </div>` : '<p class="dashboard-empty">Belum ada akun anggota lain.</p>';
+      target.innerHTML = window.KomsiRupaAdminMembers.render({
+        users, page: rupaMembersPage, pageSize: RUPA_MEMBERS_PAGE_SIZE,
+        hasMore: Boolean(data?.has_more), hasPrevious: Boolean(data?.has_previous), escapeHtml
+      });
+      if (!users.length && rupaMembersPage > 1) {
+        rupaMembersPage -= 1;
+        await loadRupaMembers(panel, rupaMembersPage);
+      }
     } catch (error) {
       target.innerHTML = `<p class="dashboard-error">Daftar anggota belum dapat dimuat: ${escapeHtml(getErrorMessage(error))}. Pastikan Edge Function manage-rupa-members sudah di-deploy.</p><button type="button" class="dashboard-refresh" data-reload-rupa-members> Coba lagi ↻</button>`;
     }
@@ -279,8 +296,8 @@
       const { data, error } = await supabase.functions.invoke("manage-rupa-members", { body: { action: "delete", user_id: userId } });
       if (error) throw error;
       if (!data?.success) throw new Error(data?.error || "Penghapusan tidak dikonfirmasi server.");
-      await loadRupaMembers($("#adminStats"));
-      alert("Akun anggota berhasil dihapus.");
+      await loadRupaMembers($("#adminStats"), rupaMembersPage);
+      alert("Akun anggota, karya, dan file miliknya berhasil dihapus.");
     } catch (error) {
       alert("Gagal menghapus akun: " + getErrorMessage(error) + ". Pastikan Edge Function sudah di-deploy.");
       if (button) { button.disabled = false; button.textContent = "Hapus akun"; }
@@ -362,7 +379,9 @@
         management.addEventListener("click", event => {
           const remove = event.target.closest("[data-delete-member]");
           if (remove) deleteRupaMember(remove.dataset.deleteMember, remove.dataset.memberEmail, remove);
-          if (event.target.closest("[data-reload-rupa-members]")) loadRupaMembers(panel);
+          if (event.target.closest("[data-reload-rupa-members]")) loadRupaMembers(panel, rupaMembersPage);
+          const pageButton = event.target.closest("[data-member-page]");
+          if (pageButton && !pageButton.disabled) loadRupaMembers(panel, Number(pageButton.dataset.memberPage));
         });
       }
       $("#refreshDashboardStats")?.addEventListener("click", refreshAdminStats);
@@ -1161,7 +1180,19 @@
     // Untuk gambar, file utama otomatis menjadi pratinjau. Thumbnail terpisah hanya untuk video.
     const previewFile = file?.type.startsWith("image/") ? null : $("#artPreviewFile")?.files?.[0];
     if (!file) { showMessage("Pilih file karya terlebih dahulu."); return; }
+    if (!ALLOWED_ARTWORK_MIME_TYPES.has(file.type)) {
+      showMessage("Format karya tidak didukung. Gunakan JPG, PNG, WebP, GIF, AVIF, MP4, WebM, atau MOV.");
+      return;
+    }
     if (file.size > MAX_FILE_SIZE) { showMessage("Ukuran file melebihi 50 MB. Kompres file terlebih dahulu."); return; }
+    if (previewFile && !ALLOWED_PREVIEW_MIME_TYPES.has(previewFile.type)) {
+      showMessage("Thumbnail harus berupa JPG, PNG, WebP, GIF, atau AVIF.");
+      return;
+    }
+    if (previewFile && previewFile.size > MAX_FILE_SIZE) {
+      showMessage("Ukuran thumbnail melebihi 50 MB.");
+      return;
+    }
 
     const submit = $('#uploadForm button[type="submit"]');
     if (submit) { submit.disabled = true; submit.textContent = "Mengunggah…"; }
