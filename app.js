@@ -7,18 +7,23 @@
   // Embed hanya menampilkan beranda publik; fitur akun/admin tidak diinisialisasi.
   const EMBED_MODE = new URLSearchParams(window.location.search).get("embed") === "home";
 
-  // Di halaman embed, semua navigasi dan kontrol feed membuka beranda utama di tab baru.
+  // Navigasi khusus embed: arahkan kontrol utama ke URL resmi beranda.
   if (EMBED_MODE) {
+    const MAIN_SITE_URL = "https://vanzpro123.github.io/Komsi-Rupa-Library/";
     document.addEventListener("click", event => {
+      const path = typeof event.composedPath === "function" ? event.composedPath() : [];
       const target = event.target instanceof Element ? event.target : event.target?.parentElement;
-      const control = target?.closest(
-        "button, a, [role='button'], [role='tab'], [data-feed-mode], .primary-cta"
-      );
+      const selectors = "button, a, [role='button'], [role='tab'], [data-feed-mode], .primary-cta";
+      const control = (path.find(node => node instanceof Element && node.matches(selectors)))
+        || target?.closest(selectors);
       if (!control) return;
+
       event.preventDefault();
+      event.stopPropagation();
       event.stopImmediatePropagation();
-      const homepage = window.location.origin + window.location.pathname;
-      window.open(homepage, "_blank", "noopener,noreferrer");
+
+      // URL ditulis eksplisit agar tidak bergantung pada origin halaman pembungkus/iframe.
+      window.open(MAIN_SITE_URL, "_blank");
     }, true);
   }
 
