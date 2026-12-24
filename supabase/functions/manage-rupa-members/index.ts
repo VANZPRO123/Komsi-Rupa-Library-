@@ -29,7 +29,7 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return reply({ error: "Method not allowed" }, 405);
 
   const authHeader = req.headers.get("Authorization") || "";
-  const token = authHeader.replace(/^Bearer\s+/i, "").trim();
+  const token = authHeader.replace(/^Bearer\\s+/i, "").trim();
   if (!token) return reply({ error: "Unauthorized" }, 401);
 
   try {
@@ -99,7 +99,10 @@ Deno.serve(async (req: Request) => {
 
     return reply({ error: "Action tidak dikenal" }, 400);
   } catch (error) {
-    console.error("manage-rupa-members:", error instanceof Error ? error.message : "unknown");
-    return reply({ error: "Permintaan manajemen anggota gagal diproses" }, 500);
+    const details = error instanceof Error
+      ? { name: error.name, message: error.message, stack: error.stack }
+      : error;
+    console.error("manage-rupa-members failure:", JSON.stringify(details));
+    return reply({ error: "Permintaan manajemen gagal diproses" }, 500);
   }
 });
