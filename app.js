@@ -357,9 +357,15 @@
       // behaves inconsistently; RLS still limits which rows this session can receive.
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "member_notifications" }, async payload => {
         const incoming = payload.new;
-        if (!incoming || incoming.recipient_id !== userId) return;
+        // Ignore events from a previous session if the account changed while the
+        // old Realtime channel was still shutting down.
+        if (!incoming || incoming.recipient_id !== userId ||
+            currentUser?.id !== userId || notificationChannelUserId !== userId) return;
         if (notificationItems.some(item => String(item.id) === String(incoming.id))) return;
         const profileResult = incoming.actor_id ? await supabase.from("member_profiles").select("user_id,display_name,avatar_url").eq("user_id", incoming.actor_id).maybeSingle() : { data: null, error: null };
+        // The profile lookup is asynchronous; re-check ownership before touching
+        // the shared notification state to prevent cross-session notification leaks.
+        if (currentUser?.id !== userId || notificationChannelUserId !== userId) return;
         if (profileResult.data) notificationProfiles.set(incoming.actor_id, profileResult.data);
         notificationItems.unshift(incoming);
         notificationItems = notificationItems.slice(0, 60);
@@ -368,6 +374,7 @@
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "member_notifications", filter: "recipient_id=eq." + userId }, payload => {
         const updated = payload.new;
+        if (currentUser?.id !== userId || notificationChannelUserId !== userId) return;
         const existing = notificationItems.find(item => String(item.id) === String(updated?.id));
         if (!existing) return;
         existing.is_read = updated.is_read;
