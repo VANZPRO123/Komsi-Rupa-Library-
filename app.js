@@ -7,6 +7,18 @@
   // Embed hanya menampilkan beranda publik; fitur akun/admin tidak diinisialisasi.
   const EMBED_MODE = new URLSearchParams(window.location.search).get("embed") === "home";
 
+  // Di halaman embed, setiap tombol/tautan mengarah ke beranda utama di tab baru.
+  if (EMBED_MODE) {
+    document.addEventListener("click", event => {
+      const control = event.target.closest("button, a, [role='button']");
+      if (!control) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const homepage = window.location.origin + window.location.pathname;
+      window.open(homepage, "_blank", "noopener,noreferrer");
+    }, true);
+  }
+
   const SUPABASE_URL = "https://odcxkypwvhmpliuntmdc.supabase.co";
   const SUPABASE_ANON_KEY = "sb_publishable_gHdYS_wikUsuWtXpzzGh3Q_21TFwkyD";
   const STORAGE_BUCKET = "rupa-library";
