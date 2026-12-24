@@ -66,6 +66,26 @@ Deno.serve(async (req: Request) => {
       return reply({ users, total: users.length });
     }
 
+    if (action === "delete_comment") {
+      const commentId = Number(body?.comment_id);
+      if (!Number.isSafeInteger(commentId) || commentId <= 0) {
+        return reply({ error: "ID komentar tidak valid" }, 400);
+      }
+      const { data: comment, error: findError } = await admin
+        .from("artwork_comments")
+        .select("id")
+        .eq("id", commentId)
+        .maybeSingle();
+      if (findError) throw findError;
+      if (!comment) return reply({ error: "Komentar tidak ditemukan" }, 404);
+      const { error: deleteError } = await admin
+        .from("artwork_comments")
+        .delete()
+        .eq("id", commentId);
+      if (deleteError) throw deleteError;
+      return reply({ success: true, deleted_comment_id: commentId });
+    }
+
     if (action === "delete") {
       const userId = String(body?.user_id || "").trim();
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)) {
