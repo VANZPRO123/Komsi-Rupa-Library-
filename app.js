@@ -821,6 +821,41 @@
     try { const { data, error } = await supabase.rpc("get_member_profile_visit_count", { p_profile_user_id: currentUser.id }); if (error) throw error; target.textContent = Number(data || 0).toLocaleString("id-ID"); }
     catch (error) { target.textContent = "—"; console.warn("Jumlah kunjungan profil belum dapat dimuat:", error.message); }
   }
+  async function loadMemberRelationList(profileId, relation) {
+    const panel = $("#profileRelationList");
+    if (!panel || !supabase || !profileId) return;
+    const profileKey = String(profileId);
+    panel.innerHTML = '<p class="dashboard-empty">Memuat daftar anggota…</p>';
+    try {
+      const column = relation === "following" ? "following_id" : "follower_id";
+      const filterColumn = relation === "following" ? "follower_id" : "following_id";
+      const result = await supabase.from("member_follows").select(column).eq(filterColumn, profileKey).limit(100);
+      if (result.error) throw result.error;
+      const ids = [...new Set((result.data || []).map(row => String(row[column] || "")).filter(Boolean))];
+      if (activePublicProfileId !== profileKey || !$("#profileRelationList")) return;
+      if (!ids.length) {
+        panel.innerHTML = '<p class="dashboard-empty">Belum ada anggota dalam daftar ini.</p>';
+        return;
+      }
+      const profiles = await supabase.from("member_profiles").select("user_id,display_name,avatar_url").in("user_id", ids);
+      if (profiles.error) throw profiles.error;
+      if (activePublicProfileId !== profileKey || !$("#profileRelationList")) return;
+      const byId = new Map((profiles.data || []).map(item => [String(item.user_id), item]));
+      panel.innerHTML = '<div class="profile-relation-list">' + ids.map(id => {
+        const item = byId.get(id);
+        const name = item?.display_name || "Anggota KOMSI";
+        const avatar = item?.avatar_url
+          ? '<img src="' + escapeHtml(item.avatar_url) + '" alt="">'
+          : '<span>' + escapeHtml(name.trim().charAt(0).toUpperCase() || "K") + '</span>';
+        return '<button type="button" class="profile-relation-item" data-profile-member="' + escapeHtml(id) + '">' + avatar + '<strong>' + escapeHtml(name) + '</strong><span>Lihat profil ↗</span></button>';
+      }).join("") + '</div>' + (ids.length === 100 ? '<p class="dashboard-empty">Menampilkan maksimal 100 anggota.</p>' : '');
+    } catch (error) {
+      if (activePublicProfileId === profileKey && $("#profileRelationList")) {
+        panel.innerHTML = '<p class="dashboard-error">Daftar anggota gagal dimuat: ' + escapeHtml(getErrorMessage(error)) + '</p>';
+      }
+    }
+  }
+
   async function openMemberProfile(profileId, options = {}) {
     if (!supabase || !profileId) return;
     const dialog = $("#profileDialog"), content = $("#publicProfileContent");
@@ -849,8 +884,14 @@
       }
       const count = await supabase.rpc("get_member_profile_visit_count", { p_profile_user_id: profileId });
       if (count.error) console.warn("Jumlah kunjungan profil tidak tersedia:", count.error.message);
-      const followers = await supabase.from("member_follows").select("follower_id", { count: "exact", head: true }).eq("following_id", profileId);
+      const [followers, following] = await Promise.all([
+        supabase.from("member_follows").select("follower_id", { count: "exact", head: true }).eq("following_id", profileId),
+        supabase.from("member_follows").select("following_id", { count: "exact", head: true }).eq("follower_id", profileId)
+      ]);
+      if (followers.error) console.warn("Jumlah pengikut tidak tersedia:", followers.error.message);
+      if (following.error) console.warn("Jumlah mengikuti tidak tersedia:", following.error.message);
       const followerTotal = Number(followers.count || 0);
+      const followingTotal = Number(following.count || 0);
       if (activePublicProfileId !== String(profileId)) return;
       const totalViews = works.reduce((total, item) => total + Math.max(0, Number(item.view_count || 0)), 0);
       const followButton = currentUser?.id === profileId ? "" : '<button type="button" class="profile-follow-button" data-follow-member="' + escapeHtml(profileId) + '">' + (followingMembers.has(String(profileId)) ? "Mengikuti" : "Ikuti") + '</button>';
@@ -862,7 +903,7 @@
         return '<button type="button" class="public-profile-work" data-profile-work="' + escapeHtml(item.id) + '"><span class="public-profile-work-image">' + image + '</span><strong>' + escapeHtml(item.title || "Tanpa judul") + '</strong><small>' + escapeHtml(item.category || "Visual") + ' · ' + Number(item.view_count || 0).toLocaleString("id-ID") + ' dilihat</small></button>';
       }).join("") : '<p class="dashboard-empty">Anggota ini belum mengunggah karya.</p>';
       const shareUrl = new URL(window.location.href); shareUrl.searchParams.set("profil", profileId);
-      content.innerHTML = '<section class="public-profile-card"><div class="public-profile-identity">' + (profile.avatar_url ? '<img src="' + escapeHtml(profile.avatar_url) + '" alt="Foto ' + escapeHtml(name) + '">' : '<span>' + initial + '</span>') + '<div><p class="section-kicker">PROFIL ANGGOTA KOMSI</p><h2>' + escapeHtml(name) + '</h2><p>' + escapeHtml(profile.bio || "Belum ada bio.") + '</p></div></div><div class="public-profile-metrics"><div><strong>' + works.length.toLocaleString("id-ID") + '</strong><span>Karya</span></div><div><strong>' + followerTotal.toLocaleString("id-ID") + '</strong><span>Pengikut</span></div><div><strong>' + totalViews.toLocaleString("id-ID") + '</strong><span>Total karya dilihat</span></div><div><strong>' + Number(count.data || 0).toLocaleString("id-ID") + '</strong><span>Kunjungan profil</span></div></div><div class="public-profile-heading"><h3>Portofolio karya</h3>' + followButton + '<button type="button" class="text-button" id="shareMemberProfile">Bagikan profil ↗</button></div>' + (works.length ? '<div class="public-profile-works">' + workCards + '</div>' : workCards) + '</section>';
+      content.innerHTML = '<section class="public-profile-card"><div class="public-profile-identity">' + (profile.avatar_url ? '<img src="' + escapeHtml(profile.avatar_url) + '" alt="Foto ' + escapeHtml(name) + '">' : '<span>' + initial + '</span>') + '<div><p class="section-kicker">PROFIL ANGGOTA KOMSI</p><h2>' + escapeHtml(name) + '</h2><p>' + escapeHtml(profile.bio || "Belum ada bio.") + '</p></div></div><div class="public-profile-metrics"><div><strong>' + works.length.toLocaleString("id-ID") + '</strong><span>Karya</span></div><button type="button" class="profile-relation-metric" data-profile-relation="followers"><strong>' + followerTotal.toLocaleString("id-ID") + '</strong><span>Pengikut</span></button><button type="button" class="profile-relation-metric" data-profile-relation="following"><strong>' + followingTotal.toLocaleString("id-ID") + '</strong><span>Mengikuti</span></button><div><strong>' + totalViews.toLocaleString("id-ID") + '</strong><span>Total karya dilihat</span></div><div><strong>' + Number(count.data || 0).toLocaleString("id-ID") + '</strong><span>Kunjungan profil</span></div></div><div id="profileRelationList" aria-live="polite"></div><div class="public-profile-heading"><h3>Portofolio karya</h3>' + followButton + '<button type="button" class="text-button" id="shareMemberProfile">Bagikan profil ↗</button></div>' + (works.length ? '<div class="public-profile-works">' + workCards + '</div>' : workCards) + '</section>';
       $("#shareMemberProfile")?.addEventListener("click", async () => {
         try { if (navigator.share) await navigator.share({ title: "Profil " + name + " — KOMSI RUPA LIBRARY", url: shareUrl.toString() }); else { await navigator.clipboard.writeText(shareUrl.toString()); const button = $("#shareMemberProfile"); if (button) button.textContent = "Link tersalin ✓"; } }
         catch (error) { if (error?.name !== "AbortError") console.warn("Link profil tidak dapat dibagikan:", error); }
@@ -1420,6 +1461,10 @@
         $("#koleksi")?.scrollIntoView({ behavior: "smooth" });
         return;
       }
+      const relationButton = event.target.closest("[data-profile-relation]");
+      if (relationButton) { loadMemberRelationList(activePublicProfileId, relationButton.dataset.profileRelation); return; }
+      const relationMember = event.target.closest("[data-profile-member]");
+      if (relationMember) { openMemberProfile(relationMember.dataset.profileMember); return; }
       const followButton = event.target.closest("[data-follow-member]");
       if (followButton) { toggleMemberFollow(followButton.dataset.followMember); return; }
       const favoriteButton = event.target.closest("[data-detail-favorite]");
