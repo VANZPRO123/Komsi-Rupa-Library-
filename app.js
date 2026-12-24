@@ -1046,7 +1046,8 @@
     event.preventDefault();
     if (!supabase || !currentUser) { showMessage("Silakan masuk ke akun anggota terlebih dahulu."); return; }
     const file = $("#artFile")?.files?.[0];
-    const previewFile = $("#artPreviewFile")?.files?.[0];
+    // Untuk gambar, file utama otomatis menjadi pratinjau. Thumbnail terpisah hanya untuk video.
+    const previewFile = file?.type.startsWith("image/") ? null : $("#artPreviewFile")?.files?.[0];
     if (!file) { showMessage("Pilih file karya terlebih dahulu."); return; }
     if (file.size > MAX_FILE_SIZE) { showMessage("Ukuran file melebihi 50 MB. Kompres file terlebih dahulu."); return; }
 
