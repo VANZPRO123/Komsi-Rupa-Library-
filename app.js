@@ -361,8 +361,11 @@
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "member_notifications" }, async payload => {
         const incoming = payload.new;
         if (!incoming || incoming.recipient_id !== userId) return;
+        if (String(currentUser?.id || "") !== String(userId) || notificationChannelUserId !== userId) return;
         if (notificationItems.some(item => String(item.id) === String(incoming.id))) return;
         const profileResult = incoming.actor_id ? await supabase.from("member_profiles").select("user_id,display_name,avatar_url").eq("user_id", incoming.actor_id).maybeSingle() : { data: null, error: null };
+        // A profile lookup can finish after logout or after another account signs in.
+        if (String(currentUser?.id || "") !== String(userId) || notificationChannelUserId !== userId) return;
         if (profileResult.data) notificationProfiles.set(incoming.actor_id, profileResult.data);
         notificationItems.unshift(incoming);
         notificationItems = notificationItems.slice(0, 60);
@@ -475,21 +478,28 @@
       renderNotifications();
       return;
     }
+    const sessionUserId = String(currentUser.id);
     if (list) list.innerHTML = '<p class="notification-empty">Memuat aktivitas…</p>';
     try {
       const { data, error } = await supabase.from("member_notifications")
         .select("id,actor_id,notification_type,artwork_id,comment_id,is_read,created_at")
-        .eq("recipient_id", currentUser.id).order("created_at", { ascending: false }).limit(60);
+        .eq("recipient_id", sessionUserId).order("created_at", { ascending: false }).limit(60);
       if (error) throw error;
-      notificationItems = data || [];
-      const actorIds = [...new Set(notificationItems.map(item => item.actor_id).filter(Boolean))];
-      notificationProfiles = new Map();
+      if (String(currentUser?.id || "") !== sessionUserId) return;
+      const rows = data || [];
+      const actorIds = [...new Set(rows.map(item => item.actor_id).filter(Boolean))];
+      let profilesById = new Map();
       if (actorIds.length) {
         const profiles = await supabase.from("member_profiles").select("user_id,display_name,avatar_url").in("user_id", actorIds);
-        if (!profiles.error) notificationProfiles = new Map((profiles.data || []).map(profile => [profile.user_id, profile]));
+        if (String(currentUser?.id || "") !== sessionUserId) return;
+        if (!profiles.error) profilesById = new Map((profiles.data || []).map(profile => [profile.user_id, profile]));
       }
+      if (String(currentUser?.id || "") !== sessionUserId) return;
+      notificationItems = rows;
+      notificationProfiles = profilesById;
       renderNotifications();
     } catch (error) {
+      if (String(currentUser?.id || "") !== sessionUserId) return;
       if (list) list.innerHTML = '<p class="notification-empty">Notifikasi gagal dimuat: ' + escapeHtml(getErrorMessage(error)) + '</p>';
       console.warn("Notifikasi belum dapat dimuat:", error);
     }
@@ -497,23 +507,31 @@
 
   async function openNotifications() {
     if (!currentUser) { alert("Masuk ke akun anggota untuk melihat notifikasi."); $("#adminDialog")?.showModal(); return; }
+    const sessionUserId = String(currentUser.id);
     await loadNotifications();
+    if (String(currentUser?.id || "") !== sessionUserId) return;
     $("#notificationDialog")?.showModal();
   }
 
   async function handleNotificationClick(button) {
     const id = Number(button.dataset.notificationId);
     const item = notificationItems.find(row => Number(row.id) === id);
-    if (!item || !currentUser) return;
-    if (!item.is_read) {
-      const { error } = await supabase.from("member_notifications").update({ is_read: true }).eq("id", id).eq("recipient_id", currentUser.id);
+    if (!item || !currentUser || !supabase) return;
+    const sessionUserId = String(currentUser.id);
+    const selected = { ...item };
+    if (!selected.is_read) {
+      const { error } = await supabase.from("member_notifications").update({ is_read: true })
+        .eq("id", id).eq("recipient_id", sessionUserId);
       if (error) { console.warn("Status notifikasi belum berubah:", error.message); return; }
+      if (String(currentUser?.id || "") !== sessionUserId) return;
       item.is_read = true;
     }
+    if (String(currentUser?.id || "") !== sessionUserId) return;
     $("#notificationDialog")?.close();
     await loadNotifications();
-    if (item.notification_type === "follow" && item.actor_id) openMemberProfile(item.actor_id);
-    else if (item.artwork_id) openDetail(String(item.artwork_id));
+    if (String(currentUser?.id || "") !== sessionUserId) return;
+    if (selected.notification_type === "follow" && selected.actor_id) openMemberProfile(selected.actor_id);
+    else if (selected.artwork_id) openDetail(String(selected.artwork_id));
   }
 
   async function loadSocialData() {
@@ -1433,7 +1451,10 @@
     });
     $("#markAllNotificationsRead")?.addEventListener("click", async () => {
       if (!currentUser || !supabase) return;
-      const { error } = await supabase.from("member_notifications").update({ is_read: true }).eq("recipient_id", currentUser.id).eq("is_read", false);
+      const sessionUserId = String(currentUser.id);
+      const { error } = await supabase.from("member_notifications").update({ is_read: true })
+        .eq("recipient_id", sessionUserId).eq("is_read", false);
+      if (String(currentUser?.id || "") !== sessionUserId) return;
       if (error) { alert("Notifikasi belum dapat ditandai dibaca: " + getErrorMessage(error)); return; }
       await loadNotifications();
     });
