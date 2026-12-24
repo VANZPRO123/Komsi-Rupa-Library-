@@ -4,6 +4,9 @@
 (() => {
   "use strict";
 
+  // Embed hanya menampilkan beranda publik; fitur akun/admin tidak diinisialisasi.
+  const EMBED_MODE = new URLSearchParams(window.location.search).get("embed") === "home";
+
   const SUPABASE_URL = "https://odcxkypwvhmpliuntmdc.supabase.co";
   const SUPABASE_ANON_KEY = "sb_publishable_gHdYS_wikUsuWtXpzzGh3Q_21TFwkyD";
   const STORAGE_BUCKET = "rupa-library";
@@ -1419,7 +1422,16 @@
       const likeButton = event.target.closest("[data-like]");
       if (likeButton) { event.stopPropagation(); toggleArtworkLike(likeButton.dataset.like); return; }
       const card = event.target.closest("[data-open]");
-      if (card) openDetail(card.dataset.open);
+      if (card) {
+        if (EMBED_MODE) {
+          const destination = new URL(window.location.href);
+          destination.searchParams.delete("embed");
+          destination.searchParams.set("karya", card.dataset.open);
+          window.open(destination.toString(), "_blank", "noopener,noreferrer");
+        } else {
+          openDetail(card.dataset.open);
+        }
+      }
     });
     $("#adminStats")?.addEventListener("click", event => {
       const preview = event.target.closest("[data-open]");
@@ -1444,8 +1456,10 @@
       if (!button) return;
       feedMode = button.dataset.feedMode;
       if (feedMode === "following" && !currentUser) {
-        alert("Masuk ke akun anggota untuk melihat feed kreator yang kamu ikuti.");
-        $("#adminDialog")?.showModal();
+        alert(EMBED_MODE
+          ? "Feed Mengikuti tersedia melalui website KOMSI RUPA LIBRARY lengkap."
+          : "Masuk ke akun anggota untuk melihat feed kreator yang kamu ikuti.");
+        if (!EMBED_MODE) $("#adminDialog")?.showModal();
         feedMode = "all";
       }
       document.querySelectorAll("#feedTabs [data-feed-mode]").forEach(tab => {
@@ -1464,8 +1478,10 @@
       $("#koleksi")?.scrollIntoView({ behavior: "smooth" });
       render();
     });
-    $("#adminOpen")?.addEventListener("click", () => $("#adminDialog")?.showModal());
-    $("#notificationOpen")?.addEventListener("click", openNotifications);
+    if (!EMBED_MODE) {
+      $("#adminOpen")?.addEventListener("click", () => $("#adminDialog")?.showModal());
+      $("#notificationOpen")?.addEventListener("click", openNotifications);
+    }
     window.addEventListener("focus", () => { if (currentUser) loadNotifications(); });
     document.addEventListener("visibilitychange", () => { if (!document.hidden && currentUser) loadNotifications(); });
     $("#notificationList")?.addEventListener("click", event => { const item = event.target.closest("[data-notification-id]"); if (item) handleNotificationClick(item); });
@@ -1595,7 +1611,7 @@
     $("#securityForm")?.addEventListener("submit", updateMemberPassword);
     $("#logoutButton")?.addEventListener("click", logoutAdmin);
 
-    if (supabase) {
+    if (supabase && !EMBED_MODE) {
       supabase.auth.getSession().then(({ data, error }) => {
         if (error) console.warn("Gagal memeriksa sesi:", error.message);
         if (data?.session) {
@@ -1605,11 +1621,11 @@
     }
 
     loadArtworks().then(() => {
-      loadSocialData();
+      if (!EMBED_MODE) loadSocialData();
       const params = new URLSearchParams(window.location.search);
       const sharedArtworkId = params.get("karya"), sharedProfileId = params.get("profil");
-      if (sharedArtworkId) openDetail(sharedArtworkId);
-      else if (sharedProfileId) openMemberProfile(sharedProfileId, { countVisit: true, updateUrl: false });
+      if (!EMBED_MODE && sharedArtworkId) openDetail(sharedArtworkId);
+      else if (!EMBED_MODE && sharedProfileId) openMemberProfile(sharedProfileId, { countVisit: true, updateUrl: false });
     });
   }
 
