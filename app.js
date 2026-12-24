@@ -653,7 +653,7 @@
     if (!supabase || currentUser.id === profileId) return;
     const sessionUserId = String(currentUser.id);
     const targetProfileId = String(profileId);
-    const button = document.querySelector('[data-follow-member="' + CSS.escape(targetProfileId) + '"]');
+    const button = [...document.querySelectorAll("[data-follow-member]")].find(item => item.dataset.followMember === targetProfileId);
     if (button?.disabled) return;
     const wasFollowing = followingMembers.has(targetProfileId);
     if (button) { button.disabled = true; button.setAttribute("aria-busy", "true"); }
