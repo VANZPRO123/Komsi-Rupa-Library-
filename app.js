@@ -7,10 +7,13 @@
   // Embed hanya menampilkan beranda publik; fitur akun/admin tidak diinisialisasi.
   const EMBED_MODE = new URLSearchParams(window.location.search).get("embed") === "home";
 
-  // Di halaman embed, setiap tombol/tautan mengarah ke beranda utama di tab baru.
+  // Di halaman embed, semua navigasi dan kontrol feed membuka beranda utama di tab baru.
   if (EMBED_MODE) {
     document.addEventListener("click", event => {
-      const control = event.target.closest("button, a, [role='button']");
+      const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+      const control = target?.closest(
+        "button, a, [role='button'], [role='tab'], [data-feed-mode], .primary-cta"
+      );
       if (!control) return;
       event.preventDefault();
       event.stopImmediatePropagation();
