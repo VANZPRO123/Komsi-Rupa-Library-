@@ -122,7 +122,10 @@
       (feedMode !== "following" || (currentUser && followingMembers.has(String(a.created_by || "")))) &&
       (!query || [a.title, a.category, a.creator, a.description, a.tags].join(" ").toLowerCase().includes(query))
     );
-    if (feedMode === "explore") {
+    if (feedMode === "following") {
+      // Feed Mengikuti selalu menampilkan karya terbaru dari kreator yang diikuti.
+      result.sort((a,b) => new Date(b.created_at || 0) - new Date(a.created_at || 0) || String(b.id).localeCompare(String(a.id)));
+    } else if (feedMode === "explore") {
       result.sort((a,b) => {
         const score = item => Number(artworkLikeCounts.get(String(item.id)) || 0) * 3 + Number(artworkCommentCounts.get(String(item.id)) || 0) * 2 + Number(item.view_count || 0) * 0.1;
         return score(b) - score(a) || new Date(b.created_at || 0) - new Date(a.created_at || 0);
