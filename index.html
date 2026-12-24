@@ -6,14 +6,15 @@
   <meta name="theme-color" content="#ffffff">
   <meta name="description" content="KOMSI RUPA LIBRARY — ruang arsip, referensi, dan eksplorasi visual.">
   <title>KOMSI RUPA LIBRARY</title>
-  <link rel="stylesheet" href="style.css?v=20261224-portfolio-ux02">
+  <script>if (new URLSearchParams(window.location.search).get("embed") === "home") document.documentElement.classList.add("embed-mode");</script>
+  <link rel="stylesheet" href="style.css?v=20261224-embed-home01">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
     if (!window.supabase) {
       document.write('<script src="https://unpkg.com/@supabase/supabase-js@2"><\/script>');
     }
   </script>
-  <script defer src="app.js?v=20261224-portfolio-ux02"></script>
+  <script defer src="app.js?v=20261224-embed-home01"></script>
 </head>
 <body>
   <header class="site-header">
@@ -39,6 +40,7 @@
         </h1>
         <p class="hero-description">Kumpulan karya, referensi, dan eksplorasi visual dalam satu ruang kreatif. Temukan inspirasi, simpan yang kamu suka, dan bagikan karya terbaikmu.</p>
         <a class="primary-cta" href="#koleksi">Jelajahi koleksi <span aria-hidden="true">↗</span></a>
+        <a class="embed-open-site" href="https://vanzpro123.github.io/Komsi-Rupa-Library-/" target="_blank" rel="noopener noreferrer">Buka website lengkap <span aria-hidden="true">↗</span></a>
       </div>
       <div class="hero-watermark" aria-hidden="true">K</div>
       <div class="hero-footer">
