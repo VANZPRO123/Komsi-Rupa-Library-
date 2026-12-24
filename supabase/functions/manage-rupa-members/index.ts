@@ -13,37 +13,52 @@ function reply(body: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: corsHeaders });
 }
 
+// Supabase gateway has already verified the JWT because verify_jwt=true.
+// Read its subject only after that verification; do not verify it a second time
+// with an older auth client that may reject newer signing-key tokens.
+function getVerifiedUserId(req: Request): string {
+  const token = (req.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+  const parts = token.split(".");
+  if (parts.length !== 3) return "";
+  try {
+    const payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+    return typeof payload.sub === "string" && payload.role === "authenticated" ? payload.sub : "";
+  } catch {
+    return "";
+  }
+}
+
 function getSecretKey(): string {
   const raw = Deno.env.get("SUPABASE_SECRET_KEYS");
   if (raw) {
-    const keys = JSON.parse(raw);
-    if (keys.default) return keys.default;
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed?.default) return String(parsed.default);
+      if (Array.isArray(parsed)) {
+        const item = parsed.find((entry) => entry?.name === "default" || entry?.type === "service_role");
+        if (item?.value) return String(item.value);
+        if (item?.api_key) return String(item.api_key);
+      }
+    } catch {
+      // Ignore an unrecognized secret bundle and try the legacy service-role variable.
+    }
   }
   const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (legacy) return legacy;
-  throw new Error("Supabase server secret is not configured");
+  throw new Error("Kunci server Supabase tidak ditemukan. Periksa secrets Edge Function.");
 }
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return reply({ error: "Method not allowed" }, 405);
 
-  const authHeader = req.headers.get("Authorization") || "";
-  const token = authHeader.replace(/^Bearer\\s+/i, "").trim();
-  if (!token) return reply({ error: "Unauthorized" }, 401);
-
   try {
+    const userId = getVerifiedUserId(req);
+    if (!userId) return reply({ error: "Sesi login tidak valid. Silakan login ulang." }, 401);
+    if (userId !== ADMIN_USER_ID) return reply({ error: "Akses hanya untuk admin utama." }, 403);
+
     const url = Deno.env.get("SUPABASE_URL");
-    const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
-    if (!url || !anonKey) throw new Error("Supabase environment is incomplete");
-
-    const authClient = createClient(url, anonKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const { data: authData, error: authError } = await authClient.auth.getUser(token);
-    if (authError || !authData.user) return reply({ error: "Invalid session" }, 401);
-    if (authData.user.id !== ADMIN_USER_ID) return reply({ error: "Admin access required" }, 403);
-
+    if (!url) throw new Error("SUPABASE_URL tidak tersedia.");
     const secret = getSecretKey();
     const admin = createClient(url, secret, {
       auth: { persistSession: false, autoRefreshToken: false },
@@ -69,40 +84,35 @@ Deno.serve(async (req: Request) => {
     if (action === "delete_comment") {
       const commentId = Number(body?.comment_id);
       if (!Number.isSafeInteger(commentId) || commentId <= 0) {
-        return reply({ error: "ID komentar tidak valid" }, 400);
+        return reply({ error: "ID komentar tidak valid." }, 400);
       }
       const { data: comment, error: findError } = await admin
-        .from("artwork_comments")
-        .select("id")
-        .eq("id", commentId)
-        .maybeSingle();
+        .from("artwork_comments").select("id").eq("id", commentId).maybeSingle();
       if (findError) throw findError;
-      if (!comment) return reply({ error: "Komentar tidak ditemukan" }, 404);
+      if (!comment) return reply({ error: "Komentar tidak ditemukan." }, 404);
       const { error: deleteError } = await admin
-        .from("artwork_comments")
-        .delete()
-        .eq("id", commentId);
+        .from("artwork_comments").delete().eq("id", commentId);
       if (deleteError) throw deleteError;
       return reply({ success: true, deleted_comment_id: commentId });
     }
 
     if (action === "delete") {
-      const userId = String(body?.user_id || "").trim();
-      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)) {
-        return reply({ error: "ID anggota tidak valid" }, 400);
+      const userIdToDelete = String(body?.user_id || "").trim();
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userIdToDelete)) {
+        return reply({ error: "ID anggota tidak valid." }, 400);
       }
-      if (userId === ADMIN_USER_ID) return reply({ error: "Akun admin utama tidak dapat dihapus" }, 403);
-      const { error } = await admin.auth.admin.deleteUser(userId);
+      if (userIdToDelete === ADMIN_USER_ID) return reply({ error: "Akun admin utama tidak dapat dihapus." }, 403);
+      const { error } = await admin.auth.admin.deleteUser(userIdToDelete);
       if (error) throw error;
-      return reply({ success: true, deleted_user_id: userId });
+      return reply({ success: true, deleted_user_id: userIdToDelete });
     }
 
-    return reply({ error: "Action tidak dikenal" }, 400);
+    return reply({ error: "Action tidak dikenal." }, 400);
   } catch (error) {
     const details = error instanceof Error
       ? { name: error.name, message: error.message, stack: error.stack }
-      : error;
+      : { message: String(error) };
     console.error("manage-rupa-members failure:", JSON.stringify(details));
-    return reply({ error: "Permintaan manajemen gagal diproses" }, 500);
+    return reply({ error: error instanceof Error ? error.message : "Permintaan manajemen gagal diproses." }, 500);
   }
 });
