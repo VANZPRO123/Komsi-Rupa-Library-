@@ -1590,6 +1590,41 @@
     $("#showSignup")?.addEventListener("click", () => { $("#loginForm").hidden = true; $("#signupForm").hidden = false; });
     $("#showLogin")?.addEventListener("click", () => { $("#signupForm").hidden = true; $("#loginForm").hidden = false; });
     $("#uploadForm")?.addEventListener("submit", uploadArtwork);
+    let selectedArtworkPreviewUrl = "";
+    $("#artFile")?.addEventListener("change", event => {
+      const file = event.target.files?.[0];
+      const preview = $("#artPreview");
+      const previewInput = $("#artPreviewFile");
+      const previewLabel = $("#artPreviewFileLabel");
+      if (selectedArtworkPreviewUrl) URL.revokeObjectURL(selectedArtworkPreviewUrl);
+      selectedArtworkPreviewUrl = "";
+      if (preview) preview.replaceChildren();
+      if (!file) {
+        if (previewInput) { previewInput.hidden = true; previewInput.value = ""; }
+        if (previewLabel) previewLabel.hidden = true;
+        return;
+      }
+      const isImage = file.type.startsWith("image/");
+      const isVideo = file.type.startsWith("video/");
+      if (previewInput) {
+        previewInput.hidden = !isVideo;
+        if (!isVideo) previewInput.value = "";
+      }
+      if (previewLabel) previewLabel.hidden = !isVideo;
+      if (!isImage && !isVideo) return;
+      selectedArtworkPreviewUrl = URL.createObjectURL(file);
+      const media = document.createElement(isImage ? "img" : "video");
+      media.src = selectedArtworkPreviewUrl;
+      media.alt = isImage ? "Pratinjau dari gambar karya yang dipilih" : "Pratinjau video karya yang dipilih";
+      if (isVideo) { media.controls = true; media.muted = true; media.playsInline = true; }
+      preview?.appendChild(media);
+      const note = document.createElement("p");
+      note.className = "form-message";
+      note.textContent = isImage
+        ? "Pratinjau otomatis menggunakan gambar karya ini. Tidak perlu unggah gambar lagi."
+        : "Pratinjau video diambil langsung dari file yang dipilih. Thumbnail khusus hanya diperlukan jika ingin gambar sampul.";
+      preview?.appendChild(note);
+    });
     $("#detailContent")?.addEventListener("submit", event => { if (event.target.matches("[data-comment-edit-form]")) saveArtworkCommentEdit(event); else if (event.target.matches("#detailCommentForm, [data-reply-form]")) submitArtworkComment(event); });
     $("#profileForm")?.addEventListener("submit", saveMemberProfile);
     $("#profileAvatarFile")?.addEventListener("change", (event) => {
