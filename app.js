@@ -50,6 +50,7 @@
   let followingMembers = new Set();
   let notificationItems = [];
   let notificationProfiles = new Map();
+  let notificationCommentPreviews = new Map();
   let notificationFilter = "all";
   let notificationChannel = null;
   let notificationChannelUserId = "";
@@ -462,9 +463,11 @@
         : '<span>' + escapeHtml((name.trim().charAt(0) || "K").toUpperCase()) + '</span>';
       const heading = group !== previousGroup ? '<div class="notification-date-heading">' + group + '</div>' : "";
       previousGroup = group;
+      const commentPreview = notificationCommentPreviews.get(String(item.comment_id));
+      const preview = commentPreview ? '<span class="notification-preview">' + escapeHtml(commentPreview.length > 100 ? commentPreview.slice(0, 97) + "…" : commentPreview) + '</span>' : "";
       return heading + '<button type="button" class="notification-item ' + (item.is_read ? "" : "unread") + '" data-notification-id="' + item.id + '">' +
         '<span class="notification-avatar-wrap"><span class="notification-avatar">' + avatar + '</span><i class="notification-type-icon ' + kind.tone + '">' + kind.icon + '</i></span>' +
-        '<span class="notification-copy"><strong>' + escapeHtml(notificationLabel(item, name)) + '</strong><small>' + escapeHtml(notificationTime(item.created_at)) + '</small></span>' +
+        '<span class="notification-copy"><strong>' + escapeHtml(notificationLabel(item, name)) + '</strong>' + preview + '<small>' + escapeHtml(notificationTime(item.created_at)) + '</small></span>' +
         (item.is_read ? "" : '<i class="notification-unread-dot" aria-label="Belum dibaca"></i>') + '</button>';
     }).join("");
   }
@@ -474,6 +477,7 @@
     if (!supabase || !currentUser) {
       notificationItems = [];
       notificationProfiles = new Map();
+      notificationCommentPreviews = new Map();
       if (list) list.innerHTML = '<div class="notification-blank"><span class="notification-blank-icon">♧</span><strong>Masuk untuk melihat notifikasi</strong><p>Aktivitas akunmu akan tersimpan di sini.</p></div>';
       renderNotifications();
       return;
@@ -488,15 +492,23 @@
       if (String(currentUser?.id || "") !== sessionUserId) return;
       const rows = data || [];
       const actorIds = [...new Set(rows.map(item => item.actor_id).filter(Boolean))];
+      const commentIds = [...new Set(rows.map(item => item.comment_id).filter(Boolean))];
       let profilesById = new Map();
+      let commentPreviewsById = new Map();
       if (actorIds.length) {
         const profiles = await supabase.from("member_profiles").select("user_id,display_name,avatar_url").in("user_id", actorIds);
         if (String(currentUser?.id || "") !== sessionUserId) return;
         if (!profiles.error) profilesById = new Map((profiles.data || []).map(profile => [profile.user_id, profile]));
       }
+      if (commentIds.length) {
+        const comments = await supabase.from("artwork_comments").select("id,body").in("id", commentIds);
+        if (String(currentUser?.id || "") !== sessionUserId) return;
+        if (!comments.error) commentPreviewsById = new Map((comments.data || []).map(comment => [String(comment.id), comment.body || ""]));
+      }
       if (String(currentUser?.id || "") !== sessionUserId) return;
       notificationItems = rows;
       notificationProfiles = profilesById;
+      notificationCommentPreviews = commentPreviewsById;
       renderNotifications();
     } catch (error) {
       if (String(currentUser?.id || "") !== sessionUserId) return;
@@ -530,8 +542,12 @@
     $("#notificationDialog")?.close();
     await loadNotifications();
     if (String(currentUser?.id || "") !== sessionUserId) return;
-    if (selected.notification_type === "follow" && selected.actor_id) openMemberProfile(selected.actor_id);
-    else if (selected.artwork_id) openDetail(String(selected.artwork_id));
+    if (selected.notification_type === "follow" && selected.actor_id) {
+      openMemberProfile(selected.actor_id);
+    } else if (selected.artwork_id) {
+      const focusCommentId = ["comment", "reply"].includes(selected.notification_type) ? selected.comment_id : null;
+      openDetail(String(selected.artwork_id), focusCommentId);
+    }
   }
 
   async function loadSocialData() {
@@ -601,7 +617,7 @@
       const renderOne = (row, isReply = false) => {
         const name = names.get(row.user_id) || "Anggota KOMSI";
         const own = currentUser?.id === row.user_id;
-        return '<article class="art-comment ' + (isReply ? 'art-comment-reply' : '') + '"><div class="art-comment-content"><strong>' + escapeHtml(name) + '</strong><p>' + escapeHtml(row.body) + '</p><div class="art-comment-footer"><time>' + escapeHtml(prettyDate(row.created_at)) + '</time>' +
+        return '<article class="art-comment ' + (isReply ? 'art-comment-reply' : '') + '" id="art-comment-' + Number(row.id) + '" data-comment-id="' + Number(row.id) + '"><div class="art-comment-content"><strong>' + escapeHtml(name) + '</strong><p>' + escapeHtml(row.body) + '</p><div class="art-comment-footer"><time>' + escapeHtml(prettyDate(row.created_at)) + '</time>' +
           (!isReply && currentUser ? '<button type="button" class="text-button" data-reply-toggle="' + row.id + '">Balas</button>' : '') +
           (own ? '<button type="button" class="text-button" data-comment-edit-toggle="' + row.id + '">Edit</button><button type="button" class="text-button" data-delete-comment="' + row.id + '">Hapus</button>' : '') + '</div>' +
           (own ? '<form class="art-comment-edit-form" data-comment-edit-form="' + row.id + '" data-comment-artwork-id="' + Number(id) + '" hidden><textarea rows="2" maxlength="1000" required>' + escapeHtml(row.body) + '</textarea><div><button type="submit">Simpan perubahan</button><button type="button" class="text-button" data-comment-edit-cancel="' + row.id + '">Batal</button></div></form>' : '') +
@@ -947,7 +963,7 @@
     } catch (error) { content.innerHTML = '<p class="dashboard-error">Profil gagal dimuat: ' + escapeHtml(getErrorMessage(error)) + '</p>'; }
   }
 
-  function openDetail(id) {
+  function openDetail(id, focusCommentId = null) {
     const a = artworks.find(x => String(x.id) === String(id));
     if (!a) return;
     const deleteMessage = $("#detailMessage");
@@ -963,7 +979,17 @@
     const liked = likedArtworks.has(String(a.id));
     $("#detailContent").innerHTML = `<div class="detail-layout"><div class="detail-preview">${media}</div><div class="detail-info"><p class="eyebrow">${escapeHtml(a.category || "VISUAL")} · ${escapeHtml(prettyDate(a.created_at))}</p><h2>${escapeHtml(a.title)}</h2><p>${escapeHtml(a.description || "Tidak ada deskripsi untuk karya ini.")}</p><p>Kreator: ${creatorButton}</p>${Array.isArray(a.tags) && a.tags.length ? `<div class="detail-tags" aria-label="Tag karya"><span>Tag:</span>${a.tags.map(tag => `<button type="button" class="detail-tag-chip" data-tag-search="${escapeHtml(tag)}">#${escapeHtml(tag)}</button>`).join("")}</div>` : ""}<p class="detail-view-count">Dilihat ${Number(a.view_count || 0).toLocaleString("id-ID")} kali</p><p>File: ${escapeHtml(a.file_name || "File karya")}${a.file_size ? ` · ${bytesLabel(a.file_size)}` : ""}</p><div class="detail-actions"><button class="secondary-button art-like-action ${liked ? "liked" : ""}" data-detail-like="${escapeHtml(a.id)}" type="button" aria-pressed="${liked}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 8.7c0 5.2-8.8 10.1-8.8 10.1S3.2 13.9 3.2 8.7A4.5 4.5 0 0 1 12 6.4a4.5 4.5 0 0 1 8.8 2.3Z"/></svg>${liked ? "Disukai" : "Suka"} · ${Number(artworkLikeCounts.get(String(a.id)) || 0)}</button>${a.file_url ? `<a class="primary-button" href="${escapeHtml(a.file_url)}" target="_blank" rel="noopener" download>Unduh karya ↓</a>` : `<button class="primary-button" disabled>File tidak tersedia</button>`}<button class="secondary-button art-favorite-action ${favorites.has(String(a.id)) ? "saved" : ""}" data-detail-favorite="${escapeHtml(a.id)}" type="button" aria-pressed="${favorites.has(String(a.id))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.75A1.75 1.75 0 0 1 7.75 3h8.5A1.75 1.75 0 0 1 18 4.75V21l-6-3.8L6 21V4.75Z"/></svg>${favorites.has(String(a.id)) ? "Tersimpan" : "Favorit"}</button><button class="secondary-button" data-share-artwork="${escapeHtml(a.id)}" type="button">Bagikan ↗</button>${currentUser && !a.is_demo && (a.created_by === currentUser.id || currentUser.id === ADMIN_USER_ID) ? `<button class="secondary-button" data-edit-artwork="${escapeHtml(a.id)}" type="button">Edit karya</button><button class="delete-button" data-delete-artwork="${escapeHtml(a.id)}" type="button">Hapus karya</button>` : ""}</div><section class="art-comments-section"><div class="art-comments-heading"><h3>Diskusi karya</h3><label class="comment-sort-label"><span>Urutkan</span><select id="commentSort" aria-label="Urutkan komentar"><option value="newest">Terbaru</option><option value="oldest">Terlama</option></select></label></div><div id="artworkComments"><p class="dashboard-empty">Memuat komentar…</p></div><form id="detailCommentForm" data-comment-artwork="${escapeHtml(a.id)}" class="art-comment-form"><textarea rows="2" maxlength="1000" placeholder="${currentUser ? "Tulis komentar..." : "Masuk untuk berkomentar"}" ${currentUser ? "" : "disabled"}></textarea><button type="submit" ${currentUser ? "" : "disabled"}>Kirim</button></form></section></div></div></div>`;
     $("#detailDialog")?.showModal();
-    loadArtworkComments(a.id);
+    Promise.resolve(loadArtworkComments(a.id)).then(() => {
+      if (!focusCommentId) return;
+      const target = document.querySelector('[data-comment-id="' + Number(focusCommentId) + '"]');
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+        target.classList.add("notification-comment-target");
+        setTimeout(() => target.classList.remove("notification-comment-target"), 2600);
+      } else {
+        $("#artworkComments")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
     if (!a.is_demo) recordArtworkView(a.id);
   }
 
