@@ -985,3 +985,98 @@ button, input, select, textarea { min-width:0; }
   .profile-relation-item { gap:8px; padding:8px; }
   .profile-relation-item > span:last-child { font-size:9px; }
 }
+
+
+/* 2026-12-24: mobile-first catalog interaction polish */
+.notification-open svg {
+  width:18px;
+  height:18px;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1.7;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+}
+.search-box {
+  transition:border-color .18s ease, box-shadow .18s ease, background .18s ease;
+}
+.search-box:focus-within {
+  border-color:#aeb49b;
+  background:#fff;
+  box-shadow:0 0 0 3px rgba(197,237,75,.17);
+}
+.sort-box:focus-within,
+.favorites-toggle:focus-visible,
+.category-chip:focus-visible,
+.feed-tab:focus-visible,
+.notification-open:focus-visible,
+.admin-link:focus-visible {
+  outline:3px solid rgba(157,177,91,.38);
+  outline-offset:2px;
+}
+.category-chip:active,
+.feed-tab:active,
+.favorites-toggle:active {
+  transform:scale(.97);
+}
+.notification-item {
+  min-height:66px;
+  border-radius:10px;
+  transition:background .18s ease;
+}
+.notification-item:hover,
+.notification-item:focus-visible {
+  background:#f1f3e9;
+}
+.notification-item:focus-visible {
+  outline:2px solid #aeb49b;
+  outline-offset:-2px;
+}
+@media (max-width:600px) {
+  .feed-tabs {
+    position:sticky;
+    top:61px;
+    z-index:4;
+    margin:0 -16px;
+    padding:11px 16px 12px;
+    border-bottom:1px solid rgba(232,233,227,.9);
+    background:rgba(255,255,255,.94);
+    backdrop-filter:blur(14px);
+    -webkit-backdrop-filter:blur(14px);
+    scrollbar-width:none;
+  }
+  .feed-tabs::-webkit-scrollbar { display:none; }
+  .feed-tab {
+    min-height:40px;
+    padding:0 16px;
+    font-size:11px;
+  }
+  .collection-heading { scroll-margin-top:76px; }
+  .collection-tools { margin-top:20px; }
+  .search-box, .sort-box { box-shadow:0 2px 8px rgba(20,20,15,.025); }
+  .category-list {
+    margin-top:14px;
+    padding-bottom:10px;
+    scroll-snap-type:x proximity;
+  }
+  .category-chip { scroll-snap-align:start; }
+  .art-grid { align-items:stretch; }
+  .art-grid > * { height:100%; }
+  .art-card, .artwork-card, .art-item, .artwork-item {
+    border-radius:13px;
+  }
+  .notification-open { flex:0 0 36px; }
+}
+@media (hover:hover) and (pointer:fine) {
+  .category-chip:hover,
+  .feed-tab:not(.active):hover {
+    background:#f4f5ef;
+    color:var(--ink);
+  }
+  .notification-open:hover { background:#f6f7f2; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .category-chip:active,
+  .feed-tab:active,
+  .favorites-toggle:active { transform:none; }
+}
