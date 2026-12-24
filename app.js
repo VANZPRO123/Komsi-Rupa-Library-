@@ -650,15 +650,32 @@
 
   async function toggleMemberFollow(profileId) {
     if (!currentUser) { alert("Masuk untuk mengikuti kreator."); return; }
-    if (currentUser.id === profileId) return;
-    const wasFollowing = followingMembers.has(String(profileId));
-    const request = wasFollowing
-      ? supabase.from("member_follows").delete().eq("follower_id", currentUser.id).eq("following_id", profileId)
-      : supabase.from("member_follows").insert({ follower_id: currentUser.id, following_id: profileId });
-    const { error } = await request;
-    if (error) { showDeleteMessage("Gagal memperbarui mengikuti: " + getErrorMessage(error)); return; }
-    wasFollowing ? followingMembers.delete(String(profileId)) : followingMembers.add(String(profileId));
-    openMemberProfile(profileId, { countVisit: false, updateUrl: false });
+    if (!supabase || currentUser.id === profileId) return;
+    const sessionUserId = String(currentUser.id);
+    const targetProfileId = String(profileId);
+    const button = [...document.querySelectorAll("[data-follow-member]")].find(item => item.dataset.followMember === targetProfileId);
+    if (button?.disabled) return;
+    const wasFollowing = followingMembers.has(targetProfileId);
+    if (button) { button.disabled = true; button.setAttribute("aria-busy", "true"); }
+    try {
+      const request = wasFollowing
+        ? supabase.from("member_follows").delete().eq("follower_id", sessionUserId).eq("following_id", targetProfileId)
+        : supabase.from("member_follows").insert({ follower_id: sessionUserId, following_id: targetProfileId });
+      const { error } = await request;
+      if (error) throw error;
+      // Never apply a completed follow request to a different signed-in account.
+      if (String(currentUser?.id || "") !== sessionUserId) return;
+      wasFollowing ? followingMembers.delete(targetProfileId) : followingMembers.add(targetProfileId);
+      // Refresh only if this profile is still the one currently displayed.
+      if (activePublicProfileId === targetProfileId) {
+        await openMemberProfile(targetProfileId, { countVisit: false, updateUrl: false });
+      }
+    } catch (error) {
+      if (String(currentUser?.id || "") === sessionUserId) {
+        showDeleteMessage("Gagal memperbarui mengikuti: " + getErrorMessage(error));
+      }
+      if (button?.isConnected) { button.disabled = false; button.removeAttribute("aria-busy"); }
+    }
   }
 
   async function loadMemberFavorites() {
