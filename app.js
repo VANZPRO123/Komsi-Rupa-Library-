@@ -697,7 +697,7 @@
         const own = currentUser?.id === row.user_id;
         return '<article class="art-comment ' + (isReply ? 'art-comment-reply' : '') + '" id="art-comment-' + Number(row.id) + '" data-comment-id="' + Number(row.id) + '"><div class="art-comment-content"><strong>' + escapeHtml(name) + '</strong><p>' + escapeHtml(row.body) + '</p><div class="art-comment-footer"><time>' + escapeHtml(prettyDate(row.created_at)) + '</time>' +
           (!isReply && currentUser ? '<button type="button" class="text-button" data-reply-toggle="' + row.id + '">Balas</button>' : '') +
-          (own ? '<button type="button" class="text-button" data-comment-edit-toggle="' + row.id + '">Edit</button><button type="button" class="text-button" data-delete-comment="' + row.id + '">Hapus</button>' : '') + '</div>' +
+          (own ? '<button type="button" class="text-button" data-comment-edit-toggle="' + row.id + '">Edit</button>' : '') + ((own || currentUser?.id === ADMIN_USER_ID) ? '<button type="button" class="text-button" data-delete-comment="' + row.id + '">' + (own ? 'Hapus' : 'Hapus komentar') + '</button>' : '') + '</div>' +
           (own ? '<form class="art-comment-edit-form" data-comment-edit-form="' + row.id + '" data-comment-artwork-id="' + Number(id) + '" hidden><textarea rows="2" maxlength="1000" required>' + escapeHtml(row.body) + '</textarea><div><button type="submit">Simpan perubahan</button><button type="button" class="text-button" data-comment-edit-cancel="' + row.id + '">Batal</button></div></form>' : '') +
           (!isReply && currentUser ? '<form class="art-reply-form" data-reply-form="' + row.id + '" data-reply-artwork="' + Number(id) + '" hidden><textarea rows="2" maxlength="1000" placeholder="Tulis balasan..."></textarea><button type="submit">Kirim balasan</button></form>' : '') +
           '</div></article>';
@@ -750,13 +750,31 @@
   }
 
   async function deleteArtworkComment(id) {
-    if (!currentUser || !confirm("Hapus komentar ini?")) return;
+    if (!currentUser || !supabase) return;
+    const isAdmin = currentUser.id === ADMIN_USER_ID;
+    if (!confirm(isAdmin ? "Hapus komentar ini? Tindakan ini tidak dapat dibatalkan." : "Hapus komentar ini?")) return;
     const form = $("#detailCommentForm"), artworkId = form?.dataset.commentArtwork;
-    const { error } = await supabase.from("artwork_comments").delete().eq("id", Number(id)).eq("user_id", currentUser.id);
-    if (error) { showDeleteMessage("Komentar gagal dihapus: " + getErrorMessage(error)); return; }
-    if (artworkId) {
-      artworkCommentCounts.set(String(artworkId), Math.max(0, Number(artworkCommentCounts.get(String(artworkId)) || 0) - 1));
-      await loadArtworkComments(artworkId); render();
+    try {
+      let error;
+      if (isAdmin) {
+        const result = await supabase.functions.invoke("manage-rupa-members", {
+          body: { action: "delete_comment", comment_id: Number(id) }
+        });
+        error = result.error;
+        if (!error && !result.data?.success) error = new Error(result.data?.error || "Penghapusan komentar tidak dikonfirmasi server.");
+      } else {
+        const result = await supabase.from("artwork_comments").delete().eq("id", Number(id)).eq("user_id", currentUser.id);
+        error = result.error;
+      }
+      if (error) throw error;
+      if (artworkId) {
+        artworkCommentCounts.set(String(artworkId), Math.max(0, Number(artworkCommentCounts.get(String(artworkId)) || 0) - 1));
+        await loadArtworkComments(artworkId);
+        render();
+      }
+      showDeleteMessage("Komentar berhasil dihapus.", true);
+    } catch (error) {
+      showDeleteMessage("Komentar gagal dihapus: " + getErrorMessage(error));
     }
   }
 
